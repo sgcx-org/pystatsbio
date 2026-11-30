@@ -24,6 +24,31 @@ Each function states exactly which R function it replicates and to what toleranc
 
 ---
 
+## What's New in 4.1
+
+Version 4.1 adds the statistics used in CMC, quality and stability work. Each is
+validated against R:
+
+- **`stability.shelf_life()`** — ICH Q1E shelf life: batch poolability tests,
+  confidence bounds of the mean, and the earliest specification crossing, capped at
+  the Q1E extrapolation limit.
+- **`doseresponse.parallelism()`** — bioassay parallelism for two 4PL curves: the
+  F-test, equivalence intervals for the slope ratio and asymptote differences, and
+  relative potency under the parallel model.
+- **`equivalence.tost()`** — two one-sided tests for comparability (one-sample,
+  paired, two-sample; difference or ratio scale).
+- **`tolerance.tolerance_interval()`** — exact normal-theory and nonparametric
+  tolerance intervals.
+- **`process_control`** — individuals, X-bar/R and X-bar/S control charts with the
+  eight Nelson rules, and Cp/Cpk/Pp/Ppk with confidence intervals.
+- **`variance_components`** — repeatability and intermediate precision from nested
+  random effects (REML or balanced ANOVA).
+
+Batch AUC (`diagnostic.batch_auc`) and GEE now also run on Apple Silicon GPUs
+(PyTorch 2.13 or later).
+
+---
+
 ## What's New in 4.0
 
 Version 4.0 is a correctness release from a full validation sweep of every module

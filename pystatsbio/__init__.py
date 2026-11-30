@@ -11,7 +11,7 @@ Usage:
     from pystatsbio import power, doseresponse, diagnostic, pk
 """
 
-__version__ = "4.0.3"
+__version__ = "4.1.0"
 __author__ = "Hai-Shuo"
 __email__ = "contact@sgcx.org"
 
