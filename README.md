@@ -5,8 +5,10 @@ Biotech and pharmaceutical statistical computing for Python.
 Built on [PyStatistics](https://github.com/sgcx-org/pystatistics) for the general statistical
 computing layer. PyStatsBio provides domain-specific methods for the drug development pipeline:
 dose-response modeling, sample size/power, diagnostic accuracy, non-compartmental
-pharmacokinetics, epidemiological measures, meta-analysis, and generalized estimating equations
-for clustered data.
+pharmacokinetics, epidemiological measures, meta-analysis, generalized estimating equations
+for clustered data, and the quality/CMC methods used in manufacturing and stability programs:
+ICH Q1E shelf life, bioassay parallelism, equivalence (TOST), tolerance intervals, control
+charts, process capability, and assay precision (variance components).
 
 ---
 
@@ -254,6 +256,34 @@ cluster_id = np.repeat(np.arange(40), 5)
 result = gee.gee(y, X, cluster_id, family="gaussian", corr_structure="exchangeable")
 print(result.coefficients, result.robust_se)
 print(result.summary())
+
+# --- Quality / CMC ---
+# month, potency, lot, titer, ... below are 1-D arrays of your own data
+from pystatsbio import (doseresponse, equivalence, process_control, stability,
+                        tolerance, variance_components)
+
+# ICH Q1E shelf life: poolability tests, one-sided 95% bound vs. the spec
+sl = stability.shelf_life(month, potency, lot, lower_spec=95.0)
+print(sl.model, sl.shelf_life, sl.limited_by)
+
+# Bioassay parallelism (F-test + equivalence margins) and parallel-model potency
+par = doseresponse.parallelism(ref_dose, ref_resp, test_dose, test_resp,
+                               equivalence_margins={"slope_ratio": (0.8, 1.25)})
+print(par.p_value, par.parallel, par.relative_potency)
+
+# Comparability by TOST; margins are always explicit
+eq = equivalence.tost(post_change, pre_change, lower_margin=-2.0, upper_margin=2.0)
+
+# 99% coverage / 95% confidence tolerance interval
+ti = tolerance.tolerance_interval(assay_values, coverage=0.99, conf_level=0.95)
+
+# Individuals chart with Nelson rules, and capability against specs
+chart = process_control.control_chart(titer)
+cap = process_control.capability(titer, lower_spec=4.0, upper_spec=6.0)
+
+# Repeatability and intermediate precision (runs nested in days)
+vc = variance_components.variance_components(result, {"day": day, "run": run})
+print(vc.repeatability_sd, vc.intermediate_precision_sd)
 ```
 
 ---
@@ -263,12 +293,17 @@ print(result.summary())
 | Module | Status | Description |
 |--------|--------|-------------|
 | `power/` | Complete | Sample size and power for clinical trial designs |
-| `doseresponse/` | Complete | 4PL/5PL curve fitting, EC50, relative potency, BMD, batch HTS |
+| `doseresponse/` | Complete | 4PL/5PL curve fitting, EC50, relative potency, parallelism, BMD, batch HTS |
 | `diagnostic/` | Complete | ROC, AUC, sensitivity/specificity, optimal cutoff, batch biomarker |
 | `pk/` | Complete | Non-compartmental PK analysis (NCA): AUC, Cmax, CL, Vd, MRT |
 | `epi/` | Complete | Epidemiological measures: 2x2 tables, rate standardization, Mantel-Haenszel |
 | `meta/` | Complete | Meta-analysis: fixed/random effects, DerSimonian-Laird, REML |
 | `gee/` | Complete | Generalized estimating equations for clustered/longitudinal data |
+| `stability/` | Complete | ICH Q1E shelf life with batch poolability testing |
+| `equivalence/` | Complete | Two one-sided tests (TOST) for comparability |
+| `tolerance/` | Complete | Normal (exact k-factor) and nonparametric tolerance intervals |
+| `process_control/` | Complete | Shewhart charts with Nelson rules; Cp/Cpk/Pp/Ppk |
+| `variance_components/` | Complete | Nested variance components: repeatability, intermediate precision |
 
 ### `power` — Sample Size and Power
 
@@ -297,6 +332,7 @@ print(result.summary())
 | `ec50()` | `drc::ED()` |
 | `relative_potency()` | `drc::EDcomp()` (ratio of ED50s, Fieller CI) |
 | `bmd()` | `drc::bmd()` / `BMDS` |
+| `parallelism()` | `nls()` + `anova()` (USP <1032>/<1034> F-test and equivalence) |
 
 Models: `LL.4` (4PL), `LL.5` (5PL), `W1.4` (Weibull-1), `W2.4` (Weibull-2),
 `BC.5` (Brain-Cousens hormesis).
@@ -353,6 +389,58 @@ exchangeable.
 
 Families: `gaussian`, `binomial`, `poisson`.
 Correlation structures: `independence`, `exchangeable`, `ar1`, `unstructured`.
+
+### `stability` — ICH Q1E Shelf Life
+
+| Function | R equivalent |
+|----------|--------------|
+| `shelf_life()` | `lm()` + `anova()` + `predict(se.fit = TRUE)` |
+
+Slopes, then intercepts, are tested for poolability at 0.25 (Q1E); the most pooled
+model not rejected is used. Shelf life is the earliest month at which a batch's
+one-sided 95% confidence bound (two-sided when both limits are given) crosses the
+specification, capped at the Q1E extrapolation limit `min(2 × span, span + 12)`.
+Which of the two applies is reported in `limited_by`. Time is in months.
+
+### `equivalence` — Equivalence Testing
+
+| Function | R equivalent |
+|----------|--------------|
+| `tost()` | two one-sided `t.test()` calls |
+
+One-sample, paired and two-sample (Welch or pooled) designs, on the difference or
+ratio (log) scale. Margins are required arguments.
+
+### `tolerance` — Tolerance Intervals
+
+| Function | Validated against (base R) |
+|----------|--------------|
+| `tolerance_interval(method="normal")` | exact k-factors: `qt(ncp=)` (one-sided), Odeh/Owen `integrate()` (two-sided) |
+| `tolerance_interval(method="nonparametric")` | order statistics; coverage via `pbeta()` |
+| `k_one_sided()`, `k_two_sided()` | the k-factors alone |
+
+### `process_control` — Control Charts and Capability
+
+| Function | Method |
+|----------|--------|
+| `control_chart(chart="individuals" \| "xbar-r" \| "xbar-s")` | Shewhart limits (published A2/A3/D4/B4/E2 constants) |
+| `capability()` | Cp/Cpk/Pp/Ppk; chi-square (Pp) and Bissell (Ppk) intervals |
+| `c4()`, `d2()`, `d3()` | chart constants (c4, d2 exact; d3 tabulated) |
+
+All eight Nelson rules are available. Pass `center` and `sigma` to judge new data
+against established (Phase II) limits. Pp/Ppk come with confidence intervals; a
+Shapiro-Wilk check warns when normality is doubtful.
+
+### `variance_components` — Assay Precision
+
+| Function | R equivalent |
+|----------|--------------|
+| `variance_components(method="reml")` | `nlme::lme(y ~ 1, random = ~1 \| day/run)` |
+| `variance_components(method="anova")` | `aov(y ~ day/run)` expected mean squares |
+
+Reports each component's variance, SD, % of total and %CV, the repeatability SD and
+the intermediate-precision SD (with confidence intervals for the balanced ANOVA
+method).
 
 ---
 

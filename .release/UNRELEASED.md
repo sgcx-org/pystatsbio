@@ -10,6 +10,68 @@
 
 ## Changes
 
+- New `stability` module: `shelf_life()` estimates ICH Q1E shelf life from
+  long-term stability data. It tests batch poolability (equal slopes, then
+  equal intercepts, at the Q1E 0.25 level, each against the larger model's
+  MSE), fits the most pooled model not rejected (`'separate'`,
+  `'common_slope'` or `'pooled'`), and finds the earliest month at which any
+  batch's confidence bound of the mean crosses the specification —
+  one-sided at `conf_level` for one limit, two-sided when both limits are
+  given. The estimate is capped at the Q1E extrapolation limit
+  `min(2 × data span, span + 12)` and `limited_by` says which applied (never
+  silent). `ShelfLifeSolution.confidence_bounds()` returns the fitted line and
+  bounds for plotting. Coefficient covariance is reconstructed in pystatsbio
+  (`stability/_ancova.py`). Matches base R `lm()`/`anova()`/
+  `predict(se.fit=TRUE)` to 1e-6 relative on all three model paths.
+
+- New `doseresponse.parallelism()`: two-curve LL.4 parallelism assessment
+  (USP <1032>/<1034>). Reports the extra-sum-of-squares F-test of the
+  parallel model (shared hill/bottom/top) against separate curves; 1 − 2α
+  confidence intervals for the slope ratio and the bottom/top differences,
+  judged against user-supplied `equivalence_margins` (no defaults); and the
+  relative potency under the parallel model, `ec50_ref / ec50_test`, with a
+  log-scale Wald interval. Both models are fitted jointly with a pooled
+  variance and Gauss-Newton covariance (`doseresponse/_joint.py`). Matches
+  base R `nls()` + `anova()` to 1e-6; F-test size 4.9% and RP-interval
+  coverage 94.4% in a 1,000-replicate null simulation.
+
+- New `equivalence` module: `tost()` — two one-sided tests for equivalence
+  of means; one-sample, paired and two-sample (Welch default, or pooled)
+  designs, on the difference or ratio (log) scale. Margins are required
+  keyword arguments. Matches base R `t.test()` run as two one-sided tests.
+
+- New `tolerance` module: `tolerance_interval()` with exact normal-theory
+  k-factors (`k_one_sided()`: non-central t; `k_two_sided()`: Odeh/Owen
+  integral by 256-node Gauss-Legendre quadrature) and distribution-free
+  order-statistic intervals. When n is too small for a nonparametric
+  coverage/confidence pair it raises and states the minimum n. k-factors
+  match base R (`qt(ncp=)`, `integrate()`) to 1e-8 and the published
+  Odeh/Owen tables.
+
+- New `process_control` module: `control_chart()` (individuals/moving
+  range, X-bar/R, X-bar/S; Phase I estimated or Phase II given
+  `center`/`sigma`) with all eight Nelson run rules and out-of-limit checks
+  on the dispersion chart; `capability()` for Cp, Cpk, Pp, Ppk with a
+  chi-square interval for Pp, a Bissell interval for Ppk, expected ppm
+  nonconforming, and a Shapiro-Wilk warning when normality is doubtful; and
+  the chart constants `c4()`, `d2()` (exact) and `d3()` (tabulated).
+  Limits match the published A2/A3/D4/B4/E2 constants; rule 1 false-alarm
+  rate 0.27% on 200,000 in-control points.
+
+- New `variance_components` module: `variance_components()` estimates fully
+  nested random-effects variance components for assay precision
+  (repeatability and intermediate precision, ICH Q2) by REML (via
+  `pystatistics.mixed.lmm`, balanced or not) or the balanced ANOVA
+  estimator, which also gives an exact repeatability-SD interval and a
+  Satterthwaite intermediate-precision interval. Negative moment estimates
+  are truncated to zero with a warning and kept in `raw_variance`. Matches
+  R `nlme::lme()` to 5e-6 and `aov()` mean squares to 1e-7.
+
+- Internal: `pystatsbio/_solution.py` (`ParamsSolution` base for the
+  Solution envelope) and `pystatsbio/_validate.py` (boundary validation
+  helpers) are shared by the new modules. `doseresponse/_fit.py` style fix
+  (one statement per line); no behaviour change.
+
 - `batch_auc` now runs on Apple Silicon GPUs (MPS) with torch >= 2.13:
   `backend='gpu'` uses MPS instead of raising `RuntimeError`, and
   `backend='auto'` picks MPS (float32) over the CPU on MPS-only machines.

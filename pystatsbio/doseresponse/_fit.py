@@ -172,8 +172,10 @@ def _rss_hessian(
     H = np.empty((p, p), dtype=np.float64)
     for j in range(p):
         for k in range(j, p):
-            ej = np.zeros(p); ej[j] = h[j]
-            ek = np.zeros(p); ek[k] = h[k]
+            ej = np.zeros(p)
+            ej[j] = h[j]
+            ek = np.zeros(p)
+            ek[k] = h[k]
             val = (
                 rss_fn(popt + ej + ek)
                 - rss_fn(popt + ej - ek)

@@ -14,6 +14,11 @@ Biotech and pharmaceutical statistical computing for Python. Built on `PyStatist
    epi
    meta
    gee
+   stability
+   equivalence
+   tolerance
+   process_control
+   variance_components
 
 Indices and tables
 ==================
