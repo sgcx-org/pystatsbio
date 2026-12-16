@@ -1,14 +1,17 @@
 """ANCOVA fits for ICH Q1E poolability: batch-wise lines with a common variance.
 
 Three nested models of ``response ~ month`` by batch, each fitted by ordinary
-least squares with the coefficient covariance ``s²·(XᵀX)⁻¹``:
+least squares (``pystatistics.regression.fit``) with the coefficient covariance
+``s²·(XᵀX)⁻¹`` taken from the fit's ``vcov``:
 
 * ``'separate'``     — own intercept and slope per batch (cell-means form);
 * ``'common_slope'`` — own intercept per batch, one shared slope;
 * ``'pooled'``       — one intercept and one slope for all batches.
 
-Coefficient covariance reconstruction is owned here (pystatsbio): the bound
-calculation needs ``Var(ŷ(t)) = s²·x₀ᵀ(XᵀX)⁻¹x₀`` for arbitrary ``t``.
+The bound calculation needs ``Var(ŷ(t)) = s²·x₀ᵀ(XᵀX)⁻¹x₀`` for arbitrary
+``t``; it uses the covariance pystatistics returns. Estimability is checked here
+first, so an unestimable design raises pystatsbio's own message rather than
+pystatistics' singular-matrix error.
 
 Internal module: inputs are validated by the public caller.
 """
@@ -20,6 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 from pystatistics.core.exceptions import NumericalError
+from pystatistics.regression import fit as ols_fit
 from scipy.stats import f as f_dist
 
 MODELS = ("separate", "common_slope", "pooled")
@@ -70,18 +74,15 @@ def fit_lines(model: str, month: NDArray, response: NDArray, batch_index: NDArra
         raise NumericalError(
             f"'{model}' stability model has {p} coefficients but only {response.size} "
             "observations; add replicate pulls or time points")
-    q, r = np.linalg.qr(x)
-    if np.linalg.matrix_rank(r) < p:
+    if np.linalg.matrix_rank(x) < p:
         raise NumericalError(
             f"'{model}' stability model is not estimable: every batch needs results at "
             "two or more distinct times")
-    coef = np.linalg.solve(r, q.T @ response)
-    resid = response - x @ coef
-    rss = float(resid @ resid)
-    r_inv = np.linalg.inv(r)
-    cov = (rss / df_resid) * (r_inv @ r_inv.T)
-    return LineFit(model=model, coef=coef, cov=cov, coef_names=_names(model, labels),
-                   rss=rss, df_resid=int(df_resid))
+    fit = ols_fit(x, response, backend="cpu")
+    return LineFit(model=model, coef=np.asarray(fit.coefficients, dtype=np.float64),
+                   cov=np.asarray(fit.vcov, dtype=np.float64),
+                   coef_names=_names(model, labels), rss=float(fit.rss),
+                   df_resid=int(df_resid))
 
 
 @dataclass(frozen=True)
